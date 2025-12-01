@@ -323,6 +323,7 @@ class PopupTaskWindow(QDialog):
         self.task_id = item.data(0, Qt.ItemDataRole.UserRole) 
         self.text = item.name
         self.kanban_board = None
+        self.task_dialog = None
         self.start_pos = None
         self.close_button_size = (15, 15)
         self.pin_size = (15, 15)
@@ -447,16 +448,25 @@ class PopupTaskWindow(QDialog):
         QTimer.singleShot(5000, self.show) 
 
     def mouseDoubleClickEvent(self, event):
-        if not self.kanban_board:
-            self.kanban_board = TodoBoard()
-            self.kanban_board.popup_window = self
-        task_dialog = self.kanban_board.open_edit_task_dialog(self.item)
-        task_dialog.finished.connect(self.check_doing_task) 
+        if self.task_dialog:
+            if self.task_dialog.isHidden():
+                self.task_dialog.show()
+            if self.task_dialog.isMinimized():
+                self.task_dialog.showNormal()
+            if not self.task_dialog.isActiveWindow():
+                self.task_dialog.raise_() 
+        else:
+            if not self.kanban_board:
+                self.kanban_board = TodoBoard()
+                self.kanban_board.popup_window = self
+            self.task_dialog = self.kanban_board.open_edit_task_dialog(self.item)
+            self.task_dialog.finished.connect(self.check_doing_task) 
         super().mouseDoubleClickEvent(event)
     
     def check_doing_task(self):
         if self.item.get_status() != "DOING":
             self.close()
+        self.task_dialog = None
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -520,6 +530,9 @@ class PopupTaskWindow(QDialog):
     def closeEvent(self, event):
         if self.task_timer.start_time:
             self.task_timer.stop_timer()
+
+        if self.task_dialog:
+            self.task_dialog.close()
 
         if self.kanban_board:
             self.kanban_board.show()
@@ -1891,9 +1904,9 @@ class TaskDetail(QTextEdit):
                 webbrowser.open(urllib.parse.unquote(selected_text))
             if re.match(r'^C:\\Users\\S145053\\.*', selected_text):
                 os.startfile(selected_text)
-            if re.match(r'^(X|Y|Z):\\.*', selected_text):
+            if re.match(r'^(W|X|Y|Z):\\.*', selected_text):
                 os.startfile(selected_text)
-            if re.match(r'^code (c1x|b91) /(home|work00|work01)/s145053/.*', selected_text):
+            if re.match(r'^code (c1x|b91) /(\~|home|work00|work01)/s145053/.*', selected_text):
                 selected_texts = selected_text.split(" ")
                 app_server = selected_texts[1] 
                 app_path = selected_texts[2]
@@ -2011,7 +2024,7 @@ class TodoDialog(QDialog):
 
         self.task_goal = QLineEdit(self)
         self.task_goal.textChanged.connect(self.on_edit)
-        self.layouts.addRow("Goal:", self.task_goal)
+        self.layouts.addRow("N.A.:", self.task_goal)
 
         deadline_layout = QHBoxLayout()
         self.task_deadline_date = QPushButton("", self)
@@ -2020,7 +2033,7 @@ class TodoDialog(QDialog):
         self.task_deadline_date.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.task_deadline_time = QTimeEdit()
         self.task_deadline_time.timeChanged.connect(self.on_edit)
-        self.task_deadline_time.setTime(QTime(23, 59))
+        self.task_deadline_time.setTime(QTime(22, 00))
         deadline_layout.addWidget(self.task_deadline_date)
         deadline_layout.addWidget(self.task_deadline_time)
 
