@@ -1557,9 +1557,10 @@ class TodoBoard(QWidget):
         child_item = self.search_item(child_id)
         if is_treed:
             child_tree = child_item.treeWidget()
-            child_tree.takeTopLevelItem(child_tree.indexOfTopLevelItem(child_item))
-            child_item.setIcon(0, QIcon())
-            parent_item.addChild(child_item)
+            if child_tree:
+                child_tree.takeTopLevelItem(child_tree.indexOfTopLevelItem(child_item))
+                child_item.setIcon(0, QIcon())
+                parent_item.addChild(child_item)
         else:
             child_item.setIcon(0, QIcon("image/arrow_color11_up.png"))
             #self.insert_item_in_column(child_item)
@@ -1664,6 +1665,8 @@ class TodoBoard(QWidget):
                 new_deadline = (datetime.datetime.strptime(task_deadline_date, "%Y/%m/%d %H:%M") + datetime.timedelta(days=1)).strftime("%Y/%m/%d %H:%M") 
             elif task_type == "weekly":
                 new_deadline = (datetime.datetime.strptime(task_deadline_date, "%Y/%m/%d %H:%M") + datetime.timedelta(weeks=1)).strftime("%Y/%m/%d %H:%M") 
+            elif task_type == "twice a week":
+                new_deadline = (datetime.datetime.strptime(task_deadline_date, "%Y/%m/%d %H:%M") + datetime.timedelta(weeks=2)).strftime("%Y/%m/%d %H:%M") 
             elif task_type == "monthly":
                 new_deadline = (datetime.datetime.strptime(task_deadline_date, "%Y/%m/%d %H:%M") + relativedelta(months=1)).strftime("%Y/%m/%d %H:%M")
             result = update_task_in_db_by_api((task_id, task_name, task_goal, task_detail, new_deadline, task_type, self.columns["TODO"].id, waiting_task, remind_date, remind_input))
@@ -2040,7 +2043,7 @@ class TodoDialog(QDialog):
         checkbox_layout = QHBoxLayout()
         checkbox_layout.addWidget(QLabel("Repeat:", self)) 
         self.task_type = QComboBox(self)
-        for index, interval in enumerate(["-", "daily", "weekly", "monthly"]):
+        for index, interval in enumerate(["-", "daily", "weekly", "twice a week", "monthly"]):
             self.task_type.addItem(interval) 
         self.task_type.currentIndexChanged.connect(self.on_edit)
         checkbox_layout.addWidget(self.task_type)
