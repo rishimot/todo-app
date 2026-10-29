@@ -95,9 +95,18 @@ def create_db(database_path):
         FOREIGN KEY("task_id") REFERENCES "task"("id") ON DELETE CASCADE,
         PRIMARY KEY("id" AUTOINCREMENT))
     ''')
-
     conn.commit()
     conn.close()
 
 if __name__ == '__main__':
-    create_db()
+    from utils import add_status_to_db
+    import json
+    with open('./config.json', 'r') as config_file:
+        config = json.load(config_file)
+    port = config.get('port', 8000)
+    database_path = config.get('database_path', "./todo.db")
+    create_db(database_path)
+    add_status_to_db(("TODO",))
+    add_status_to_db(("DOING",))
+    add_status_to_db(("WAITING",))
+    add_status_to_db(("DONE",))

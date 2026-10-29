@@ -361,6 +361,16 @@ def delete_label_from_db(label_id):
         if label_id == source_label_id:
             delete_task2label_from_db(task2label_id)
 
+def add_status_to_db(status_data):
+    status_name, = status_data
+    conn = sqlite3.connect(database_path)
+    cursor = conn.cursor()
+    cursor.execute("INSERT INTO status ( name ) VALUES (?)", (status_name, ))
+    last_status_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return last_status_id
+
 def get_status_from_db(id):
     conn = sqlite3.connect(database_path)
     cursor = conn.cursor()
