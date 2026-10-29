@@ -493,7 +493,10 @@ def delete_label_in_db(id):
     conn.close()
 
 def delete_task2label_from_db(task2label_id):
-    label_id, _, _, _ = get_label_by_task2labelid_from_db(task2label_id)
+    label = get_label_by_task2labelid_from_db(task2label_id)
+    if label is None:
+        return
+    label_id, _, _, _ = label
     conn = sqlite3.connect(database_path)
     cursor = conn.cursor()
     cursor.execute(f"DELETE FROM task2label WHERE id = {task2label_id}")

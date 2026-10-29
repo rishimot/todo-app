@@ -13,6 +13,7 @@ from utils import (
     count_weekdays,
     get_allstatus_form_db,
     get_status_by_name_from_db,
+    get_status_from_db,
     get_task_from_db,
     get_pin_by_taskid_from_db,
     get_mark_by_taskid_from_db,
@@ -1405,7 +1406,7 @@ class TodoBoard(QWidget):
     def remove_item_in_column(self, task_id):
         if self.unloaded_done_tasks.pop(task_id, None):
             self.update_load_done_button()
-        item = self.search_item(task_id)
+        item = self.id2item.pop(task_id, None)
         if item:
             column = item.treeWidget()
             if item.parent():
@@ -2582,7 +2583,9 @@ class TodoDialog(QDialog):
                 self.kanban_board.on_post_subtask(subtask_id, {"parent_id": parent_id, "child_id": task_id, "is_treed": 1})
 
         if status_name == "DONE":
-            self.item.set_label("DONE:" + datetime.datetime.now().strftime("%Y/%m/%d"))
+            item = self.kanban_board.search_item(task_id)
+            if item:
+                item.set_label("Done:" + datetime.datetime.now().strftime("%Y/%m/%d"))
         task2labels = get_task2label_by_taskid_from_db(task_id)
         task2labels_id = [task2label_id for task2label_id, _, _, _, _ in task2labels]
         labels_id = [label_id for _, label_id, _, _, _ in task2labels]
@@ -2690,7 +2693,7 @@ class TodoDialog(QDialog):
             result = update_task_in_db_by_api((self.task_id, *task_data))
             assert result, "データベースの更新でエラー"
             if result["type"] == "local":
-                self.kanban_board.on_update_task(self.task_id, {"name": self.checkpoint_content["name"], "goal": self.checkpoint_content["goal"], "detail": self.checkpoint_content["detail"], "deadline": self.checkpoint_content["deadline"], "task_type": self.checkpoint_content["task_type"], "status_name": "TODO", "waiting_task": self.checkpoint_content["waiting_task"], "remind_date": self.checkpoint_content["remind_date"], "remind_input": self.checkpoint_content["remind_input"]})
+                self.kanban_board.on_update_task(self.task_id, {"name": self.checkpoint_content["name"], "goal": self.checkpoint_content["goal"], "detail": self.checkpoint_content["detail"], "deadline": self.checkpoint_content["deadline"], "task_type": self.checkpoint_content["task_type"], "status_name": "DOING", "waiting_task": self.checkpoint_content["waiting_task"], "remind_date": self.checkpoint_content["remind_date"], "remind_input": self.checkpoint_content["remind_input"]})
             self.checkpoint_content["status_id"] = self.status_combo.itemData(self.status_combo.currentIndex())
 
     def keyPressEvent(self, event):
@@ -2845,8 +2848,9 @@ class ActionHistory:
         assert result, "データベースの追加でエラー"
         task_id = result["taskId"]
         if result["type"] == "local":
-            task_name, task_goal, task_detail, task_deadline, task_type, status_name, waiting_task ,remind_date, remind_input = task_data
-            self.kanban_board.on_update_task(task_id, {"name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
+            task_name, task_goal, task_detail, task_deadline, task_type, status_id, waiting_task ,remind_date, remind_input = task_data
+            status_name, = get_status_from_db(status_id)
+            self.kanban_board.on_post_task({"taskId": task_id, "name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
         task2labels_id = []
         for label_id in labels_id:
             task2label_id = add_task2label_in_db(task_id=task_id, label_id=label_id)
@@ -2871,7 +2875,8 @@ class ActionHistory:
         result = update_task_in_db_by_api((task_id, *new_task_data))
         assert result, "データベースの更新でエラー"
         if result["type"] == "local":
-            task_name, task_goal, task_detail, task_deadline, task_type, status_name, waiting_task ,remind_date, remind_input = new_task_data
+            task_name, task_goal, task_detail, task_deadline, task_type, status_id, waiting_task ,remind_date, remind_input = new_task_data
+            status_name, = get_status_from_db(status_id)
             self.kanban_board.on_update_task(task_id, {"name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
         task2labels_id = [] 
         for label_id in new_task_newlabels_id:
@@ -2881,7 +2886,7 @@ class ActionHistory:
 
     def restore_task(self, last_action):
         task_id = last_action['task_id']
-        old_task_data = last_action['old_task_data']
+        old_task_data = last_action['old_task_data'][:9]
         old_task_labels_id = last_action['old_task_labels_id']
         new_task_newlabels_id = last_action['new_task_newlabels_id']
         new_task2labels_id = last_action['new_task2labels_id']
@@ -2893,7 +2898,8 @@ class ActionHistory:
         result = update_task_in_db_by_api((task_id, *old_task_data))
         assert result, "データベースの更新でエラー"
         if result["type"] == "local":
-            task_name, task_goal, task_detail, task_deadline, task_type, status_name, waiting_task ,remind_date, remind_input = old_task_data
+            task_name, task_goal, task_detail, task_deadline, task_type, status_id, waiting_task ,remind_date, remind_input = old_task_data
+            status_name, = get_status_from_db(status_id)
             self.kanban_board.on_update_task(task_id, {"name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
 
     def move_back_task(self, last_action):
@@ -2904,6 +2910,7 @@ class ActionHistory:
         result = update_task_in_db_by_api((task_id, *task_data))
         assert result, "データベースの更新でエラー"
         if result["type"] == "local":
+            status_name, = get_status_from_db(source_status_id)
             self.kanban_board.on_update_task(task_id, {"name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
 
     def move_task(self, last_action):
@@ -2915,6 +2922,7 @@ class ActionHistory:
         result = update_task_in_db_by_api((task_id, *task_data))
         assert result, "データベースの更新でエラー"
         if result["type"] == "local":
+            status_name, = get_status_from_db(target_status_id)
             self.kanban_board.on_update_task(task_id, {"name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
 
     def save_undo_stack(self):
