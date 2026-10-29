@@ -1366,6 +1366,8 @@ class TodoBoard(QWidget):
 
         search_box.search_bar.textChanged.connect(lambda: search_box.filter(column))
         search_box.search_bar.returnPressed.connect(lambda: search_box.filter(column))
+        if title == "DONE":
+            search_box.search_bar.returnPressed.connect(self.load_done_items)
         layout.addWidget(search_box)
 
         layout.addWidget(column)
@@ -1375,6 +1377,7 @@ class TodoBoard(QWidget):
 
     def load_tasks(self):
         self.load_items()
+        self.update_load_done_button()
         for (column_name, search_box) in self.search_boxes.items():
             search_box.count_items(self.columns[column_name])
         self.sort_items_in_columns()
@@ -1387,16 +1390,21 @@ class TodoBoard(QWidget):
         if self.is_done_loaded:
             return
         self.is_done_loaded = True
-        for task_id in list(self.unloaded_done_tasks.keys()):
-            self.search_item(task_id)
+        for task in self.unloaded_done_tasks.values():
+            self.create_item(task)
+        self.unloaded_done_tasks.clear()
         self.load_done_button.setVisible(False)
         self.sort_items_in_columns(["DONE"])
         self.sort_marked_items(["DONE"])
         self.sort_pin_items(["DONE"])
         self.search_boxes["DONE"].filter(self.columns["DONE"])
 
+    def update_load_done_button(self):
+        self.load_done_button.setText(f"読み込み ({len(self.unloaded_done_tasks)})")
+
     def remove_item_in_column(self, task_id):
-        self.unloaded_done_tasks.pop(task_id, None)
+        if self.unloaded_done_tasks.pop(task_id, None):
+            self.update_load_done_button()
         item = self.search_item(task_id)
         if item:
             column = item.treeWidget()
@@ -1511,7 +1519,11 @@ class TodoBoard(QWidget):
 
     def search_item(self, target_id):
         if target_id in self.unloaded_done_tasks:
-            return self.create_item(self.unloaded_done_tasks.pop(target_id))
+            item = self.create_item(self.unloaded_done_tasks.pop(target_id))
+            if self.search_boxes["DONE"].search_bar.text():
+                self.search_boxes["DONE"].filter(self.columns["DONE"])
+            self.update_load_done_button()
+            return item
         return self.id2item[target_id] if target_id in self.id2item else None
 
     def setup_shortcuts(self):
@@ -1544,16 +1556,18 @@ class TodoBoard(QWidget):
         try:
             button = self.sender()
             column = button.property("column")
+            if column.name == "DONE":
+                self.load_done_items()
+            item_order = {}
+            for idx in range(column.topLevelItemCount()):
+                item = column.topLevelItem(idx)
+                task_id = item.data(0, Qt.ItemDataRole.UserRole)
+                item_order[task_id] = idx
+            search_box = {}
+            search_box["search_word"] = self.search_boxes[column.name].search_bar.text()
+            search_box["top_task_id"] = column.topLevelItem(0).data(0, Qt.ItemDataRole.UserRole) if search_box["search_word"] == "act:next" and column.topLevelItemCount() > 0 else -1
+            self.columns_state[column.name] = {"search_box": search_box, "item_orders": item_order}
             with open(self.columns_state_file, 'wb') as f:
-                item_order = {}
-                for idx in range(column.topLevelItemCount()):
-                    item = column.topLevelItem(idx)
-                    task_id = item.data(0, Qt.ItemDataRole.UserRole)
-                    item_order[task_id] = idx
-                search_box = {}
-                search_box["search_word"] = self.search_boxes[column.name].search_bar.text()
-                search_box["top_task_id"] = column.topLevelItem(0).data(0, Qt.ItemDataRole.UserRole) if search_box["search_word"] == "act:next" else -1
-                self.columns_state[column.name] = {"search_box": search_box, "item_orders": item_order}
                 pickle.dump(self.columns_state, f)
         except Exception as e:
             print(e)
@@ -1672,7 +1686,7 @@ class TodoBoard(QWidget):
             if not child_item or child_item.get_status() == "DONE":
                 continue
             parent_item = self.search_item(parent_id)
-            if is_treed and not child_item.is_disable():
+            if is_treed and parent_item and not child_item.is_disable():
                 child_tree = child_item.treeWidget()
                 child_tree.takeTopLevelItem(child_tree.indexOfTopLevelItem(child_item))
                 parent_item.addChild(child_item)
