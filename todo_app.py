@@ -1295,6 +1295,8 @@ class TodoBoard(QWidget):
         self.dialogs = {}
         self.id2dialogs = {}
         self.id2item = {}
+        self.unloaded_done_tasks = {}
+        self.is_done_loaded = False
         self.action_history = ActionHistory(self)
         self.popup_window = None
         self.window_title = "TODO App"
@@ -1352,6 +1354,10 @@ class TodoBoard(QWidget):
         save_button.clicked.connect(self.save_columns_state)
         save_button.setProperty("column", column)
         labels_layout.addWidget(save_button)
+        if title == "DONE":
+            self.load_done_button = QPushButton("読み込み", self)
+            self.load_done_button.clicked.connect(self.load_done_items)
+            labels_layout.addWidget(self.load_done_button)
         layout.addLayout(labels_layout)
 
         add_button = QPushButton("+", self)
@@ -1377,7 +1383,20 @@ class TodoBoard(QWidget):
         self.sort_pin_items()
         self.set_search_bar()
 
+    def load_done_items(self):
+        if self.is_done_loaded:
+            return
+        self.is_done_loaded = True
+        for task_id in list(self.unloaded_done_tasks.keys()):
+            self.search_item(task_id)
+        self.load_done_button.setVisible(False)
+        self.sort_items_in_columns(["DONE"])
+        self.sort_marked_items(["DONE"])
+        self.sort_pin_items(["DONE"])
+        self.search_boxes["DONE"].filter(self.columns["DONE"])
+
     def remove_item_in_column(self, task_id):
+        self.unloaded_done_tasks.pop(task_id, None)
         item = self.search_item(task_id)
         if item:
             column = item.treeWidget()
@@ -1389,16 +1408,16 @@ class TodoBoard(QWidget):
             return column
         return None
 
-    def sort_pin_items(self):
-        for column in self.columns.values():
+    def sort_pin_items(self, column_names=None):
+        for column in [self.columns[name] for name in (column_names or self.columns)]:
             for idx in range(column.topLevelItemCount()):
                 item = column.topLevelItem(idx)
                 if item.is_pinned():
                     column.takeTopLevelItem(idx)
                     column.insertTopLevelItem(0, item)  
 
-    def sort_marked_items(self):
-        for column in self.columns.values():
+    def sort_marked_items(self, column_names=None):
+        for column in [self.columns[name] for name in (column_names or self.columns)]:
             for idx in range(column.topLevelItemCount()):
                 item = column.topLevelItem(idx)
                 if item.is_marked():
@@ -1449,10 +1468,12 @@ class TodoBoard(QWidget):
             search_box = self.search_boxes[column_name]
             search_box.search_bar.setText(search_word)
 
-    def sort_items_in_columns(self):
+    def sort_items_in_columns(self, column_names=None):
         if not self.columns_state:
             return
-        for column_name, state in self.columns_state.items(): 
+        for column_name, state in self.columns_state.items():
+            if column_names and column_name not in column_names:
+                continue
             item_orders = state["item_orders"]
             column = self.columns[column_name]
             for order in range(column.topLevelItemCount()):
@@ -1489,6 +1510,8 @@ class TodoBoard(QWidget):
                             column.insertTopLevelItem(source_idx, target_item)
 
     def search_item(self, target_id):
+        if target_id in self.unloaded_done_tasks:
+            return self.create_item(self.unloaded_done_tasks.pop(target_id))
         return self.id2item[target_id] if target_id in self.id2item else None
 
     def setup_shortcuts(self):
@@ -1510,7 +1533,8 @@ class TodoBoard(QWidget):
         super().keyPressEvent(event)
 
     def focus_next_dialog(self, dialog_id):
-        del self.dialogs[dialog_id]
+        if dialog_id in self.dialogs:
+            del self.dialogs[dialog_id]
         if len(self.dialogs) > 0:
             next_dialog = list(self.dialogs.values())[-1]
             next_dialog.activateWindow()
@@ -1636,14 +1660,18 @@ class TodoBoard(QWidget):
         tasks = get_alltask_from_db() 
         for task in tasks:
             task = self.update_repeatly_task(task)
+            task_id, _, _, _, _, _, status_name, _, _, _ = task
+            if status_name == "DONE" and not self.is_done_loaded:
+                self.unloaded_done_tasks[task_id] = task
+                continue
             self.create_item(task)
 
         all_subtask = get_allsubtask_from_db()
         for (_, parent_id, child_id, is_treed) in all_subtask:
-            parent_item = self.search_item(parent_id)
-            child_item = self.search_item(child_id)
-            if child_item.get_status() == "DONE":
+            child_item = self.id2item.get(child_id)
+            if not child_item or child_item.get_status() == "DONE":
                 continue
+            parent_item = self.search_item(parent_id)
             if is_treed and not child_item.is_disable():
                 child_tree = child_item.treeWidget()
                 child_tree.takeTopLevelItem(child_tree.indexOfTopLevelItem(child_item))
@@ -1653,13 +1681,13 @@ class TodoBoard(QWidget):
             
         disable_tasks = get_disable_tasks_from_db()
         for (_, task_id, _) in disable_tasks:
-            item = self.search_item(task_id)
+            item = self.id2item.get(task_id)
             if item:
                 item.setHidden(True)
 
     def update_repeatly_task(self, task):
         task_id, task_name, task_goal, task_detail, task_deadline_date, task_type, status_name, waiting_task, remind_date, remind_input = task
-        if ((task_type != "-" and status_name == "DONE") or (task_type == "daily")) and task_deadline_date and datetime.datetime.strptime(task_deadline_date, "%Y/%m/%d %H:%M")  <= datetime.datetime.now():
+        if ((task_type != "-" and status_name == "DONE") or (task_type == "daily")) and task_deadline_date and datetime.datetime.strptime(task_deadline_date, "%Y/%m/%d %H:%M") < datetime.datetime.now():
             new_deadline = task_deadline_date
             if task_type == "daily":
                 new_deadline = (datetime.datetime.strptime(task_deadline_date, "%Y/%m/%d %H:%M") + datetime.timedelta(days=1)).strftime("%Y/%m/%d %H:%M") 
