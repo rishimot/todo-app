@@ -19,6 +19,7 @@ from utils import (
     get_mark_by_taskid_from_db,
     get_display_by_taskid_from_db,
     get_disable_tasks_from_db,
+    get_alltask_flags_from_db,
     get_alltask_from_db,
     get_allsubtask_from_db,
     get_alllabel_by_taskid_from_db,
@@ -709,10 +710,10 @@ class SearchBox(QWidget):
         super().keyPressEvent(event)
     
 class TodoItem(QTreeWidgetItem):
-    def __init__(self, text, id):
+    def __init__(self, text, id, is_pinned=None, is_marked=None):
         self.id = id
-        is_marked = self.is_marked()
-        is_pinned = self.is_pinned()
+        is_marked = self.is_marked() if is_marked is None else is_marked
+        is_pinned = self.is_pinned() if is_pinned is None else is_pinned
         set_text = f"#{id} {text}"
         set_text = f"★{set_text}" if is_marked else set_text
         set_text = f"📌{set_text}" if is_pinned else set_text
@@ -840,7 +841,10 @@ class TodoItem(QTreeWidgetItem):
         return get_subtask_by_childid_from_db(self.id)
 
     def get_due_date(self):
-        deadline_date = self.get_deadline()
+        return TodoItem.calc_due_date(self.get_deadline())
+
+    @staticmethod
+    def calc_due_date(deadline_date):
         if deadline_date:
             deadline_date = datetime.datetime.strptime(deadline_date, "%Y/%m/%d %H:%M")
             now = datetime.datetime.now() 
@@ -849,8 +853,9 @@ class TodoItem(QTreeWidgetItem):
             due_date = float('inf')
         return due_date 
 
-    def get_color(self):
-        weekdays_diff = self.get_due_date()
+    def get_color(self, weekdays_diff=None):
+        if weekdays_diff is None:
+            weekdays_diff = self.get_due_date()
         if weekdays_diff <= 0:
             color = QColor(0, 0, 0)
         elif weekdays_diff <= 1:
@@ -878,8 +883,8 @@ class TodoItem(QTreeWidgetItem):
             priority += label_point
         return priority
 
-    def update_color(self):
-        self.setForeground(0, self.get_color())
+    def update_color(self, weekdays_diff=None):
+        self.setForeground(0, self.get_color(weekdays_diff))
 
     def update_mark_data(self, mark_data):
         (_, _, is_marked) = mark_data
@@ -1377,27 +1382,29 @@ class TodoBoard(QWidget):
         return column_widget
 
     def load_tasks(self):
-        self.load_items()
+        flags = get_alltask_flags_from_db()
+        self.load_items(flags)
         self.update_load_done_button()
         for (column_name, search_box) in self.search_boxes.items():
             search_box.count_items(self.columns[column_name])
         self.sort_items_in_columns()
         self.sort_items_in_columns_by_deadline()
-        self.sort_marked_items()
-        self.sort_pin_items()
+        self.sort_marked_items(flags=flags)
+        self.sort_pin_items(flags=flags)
         self.set_search_bar()
 
     def load_done_items(self):
         if self.is_done_loaded:
             return
         self.is_done_loaded = True
+        flags = get_alltask_flags_from_db()
         for task in self.unloaded_done_tasks.values():
-            self.create_item(task)
+            self.create_item(task, flags.get(task[0]))
         self.unloaded_done_tasks.clear()
         self.load_done_button.setVisible(False)
         self.sort_items_in_columns(["DONE"])
-        self.sort_marked_items(["DONE"])
-        self.sort_pin_items(["DONE"])
+        self.sort_marked_items(["DONE"], flags)
+        self.sort_pin_items(["DONE"], flags)
         self.search_boxes["DONE"].filter(self.columns["DONE"])
 
     def update_load_done_button(self):
@@ -1417,19 +1424,21 @@ class TodoBoard(QWidget):
             return column
         return None
 
-    def sort_pin_items(self, column_names=None):
+    def sort_pin_items(self, column_names=None, flags=None):
         for column in [self.columns[name] for name in (column_names or self.columns)]:
             for idx in range(column.topLevelItemCount()):
                 item = column.topLevelItem(idx)
-                if item.is_pinned():
+                is_pinned = flags[item.id][0] if flags and item.id in flags else item.is_pinned()
+                if is_pinned:
                     column.takeTopLevelItem(idx)
-                    column.insertTopLevelItem(0, item)  
+                    column.insertTopLevelItem(0, item)
 
-    def sort_marked_items(self, column_names=None):
+    def sort_marked_items(self, column_names=None, flags=None):
         for column in [self.columns[name] for name in (column_names or self.columns)]:
             for idx in range(column.topLevelItemCount()):
                 item = column.topLevelItem(idx)
-                if item.is_marked():
+                is_marked = flags[item.id][1] if flags and item.id in flags else item.is_marked()
+                if is_marked:
                     column.takeTopLevelItem(idx)
                     column.insertTopLevelItem(0, item)  
 
@@ -1671,23 +1680,26 @@ class TodoBoard(QWidget):
     def on_delete_task(self, deleted_task_id):
         self.remove_item_in_column(deleted_task_id)
 
-    def load_items(self):
-        tasks = get_alltask_from_db() 
+    def load_items(self, flags):
+        tasks = get_alltask_from_db()
+        status_names = {}
         for task in tasks:
             task = self.update_repeatly_task(task)
             task_id, _, _, _, _, _, status_name, _, _, _ = task
+            status_names[task_id] = status_name
             if status_name == "DONE" and not self.is_done_loaded:
                 self.unloaded_done_tasks[task_id] = task
                 continue
-            self.create_item(task)
+            self.create_item(task, flags.get(task_id))
 
         all_subtask = get_allsubtask_from_db()
         for (_, parent_id, child_id, is_treed) in all_subtask:
             child_item = self.id2item.get(child_id)
-            if not child_item or child_item.get_status() == "DONE":
+            if not child_item or status_names.get(child_id) == "DONE":
                 continue
             parent_item = self.search_item(parent_id)
-            if is_treed and parent_item and not child_item.is_disable():
+            is_disable = flags[child_id][2] if child_id in flags else child_item.is_disable()
+            if is_treed and parent_item and not is_disable:
                 child_tree = child_item.treeWidget()
                 child_tree.takeTopLevelItem(child_tree.indexOfTopLevelItem(child_item))
                 parent_item.addChild(child_item)
@@ -1722,12 +1734,17 @@ class TodoBoard(QWidget):
             task = (task_id, task_name, task_goal, task_detail, new_deadline, task_type, "TODO", waiting_task, remind_date, remind_input)
         return task
 
-    def create_item(self, task):
-        task_id, task_name, _, _, _, _, status_name, _, _, _ = task
-        item = TodoItem(task_name, task_id)
+    def create_item(self, task, flags=None):
+        task_id, task_name, _, _, task_deadline, _, status_name, _, _, _ = task
+        if flags:
+            is_pinned, is_marked, is_disable = flags
+            item = TodoItem(task_name, task_id, is_pinned=is_pinned, is_marked=is_marked)
+        else:
+            item = TodoItem(task_name, task_id)
+            is_disable = item.is_disable()
         self.id2item[task_id] = item
-        item.update_color()
-        item.setHidden(item.is_disable())
+        item.update_color(TodoItem.calc_due_date(task_deadline))
+        item.setHidden(is_disable)
         item.setSizeHint(0, QSize(100, 50))
         self.columns[status_name].addTopLevelItem(item)
         #self.insert_item_in_column(item)

@@ -101,6 +101,20 @@ def delete_pin_task_in_db(pin_id):
     conn.close()
 
 
+def get_alltask_flags_from_db():
+    conn = sqlite3.connect(database_path)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT task.id, pin.is_pinned, mark.is_marked, display.disable
+        FROM task
+        LEFT JOIN pin ON pin.task_id = task.id
+        LEFT JOIN mark ON mark.task_id = task.id
+        LEFT JOIN display ON display.task_id = task.id
+    """)
+    flags = {task_id: (bool(is_pinned), bool(is_marked), bool(disable)) for task_id, is_pinned, is_marked, disable in cursor.fetchall()}
+    conn.close()
+    return flags
+
 def get_disable_tasks_from_db():
     conn = sqlite3.connect(database_path)
     cursor = conn.cursor()
