@@ -320,12 +320,13 @@ class PopupTaskWindow(QDialog):
     open_windows = {}
 
     @classmethod
-    def open_popup(cls, item):
+    def open_popup(cls, item, kanban_board=None):
         task_id = item.data(0, Qt.ItemDataRole.UserRole)
         if task_id in cls.open_windows:
             cls.open_windows[task_id].raise_()
             return False
         popup_task_window = cls(item)
+        popup_task_window.kanban_board = kanban_board
         popup_task_window.move(0, 40 * len(cls.open_windows))
         popup_task_window.show()
         cls.open_windows[task_id] = popup_task_window
@@ -1038,7 +1039,6 @@ class TodoColumn(QTreeWidget):
                 selected_item = self.currentItem()
                 if selected_item:
                     self.show_popup_item(selected_item)
-                    self.kanban_board.close()
             if event.key() == Qt.Key.Key_Up:
                 selected_item = self.currentItem()
                 if selected_item:
@@ -1073,7 +1073,7 @@ class TodoColumn(QTreeWidget):
         super().focusOutEvent(event)
 
     def show_popup_item(self, item):
-        PopupTaskWindow.open_popup(item)
+        PopupTaskWindow.open_popup(item, self.kanban_board)
 
     def mouseMoveEvent(self, event):
         if event.type() == QEvent.Type.MouseMove:
@@ -1553,7 +1553,6 @@ class TodoBoard(QWidget):
                 item = column.current_item
                 if item:
                     column.show_popup_item(item)
-                    self.close()
                     return
         if event.key() == Qt.Key.Key_Escape:
             self.close()
@@ -2472,9 +2471,8 @@ class TodoDialog(QDialog):
         if not self.item:
             return
         self.move_to_doing_column()
-        if not PopupTaskWindow.open_popup(self.item):
+        if not PopupTaskWindow.open_popup(self.item, self.kanban_board):
             return
-        self.kanban_board.close()
         self.close()
     
     def add_subtask_table(self, task_data,  subtask_id=None):
