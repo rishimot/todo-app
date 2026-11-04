@@ -317,6 +317,20 @@ class TargetWidget(QLineEdit):
         super().keyPressEvent(event)
 
 class PopupTaskWindow(QDialog):
+    open_windows = {}
+
+    @classmethod
+    def open_popup(cls, item):
+        task_id = item.data(0, Qt.ItemDataRole.UserRole)
+        if task_id in cls.open_windows:
+            cls.open_windows[task_id].raise_()
+            return False
+        popup_task_window = cls(item)
+        popup_task_window.move(0, 40 * len(cls.open_windows))
+        popup_task_window.show()
+        cls.open_windows[task_id] = popup_task_window
+        return True
+
     def __init__(self, item):
         super().__init__()
         self.setWindowIcon(QIcon("icon/start_button.ico"))
@@ -425,9 +439,7 @@ class PopupTaskWindow(QDialog):
         if event.key() == Qt.Key.Key_Return or event.key() == Qt.Key.Key_Escape:
             return
         if event.key() == Qt.Key.Key_N and event.modifiers() == Qt.KeyboardModifier.ControlModifier:
-            if not self.kanban_board:
-                self.kanban_board = TodoBoard()
-                self.kanban_board.popup_window = self
+            self.get_kanban_board()
             if self.kanban_board.isHidden():
                 self.kanban_board.show()
             if self.kanban_board.isMinimized():
@@ -458,13 +470,16 @@ class PopupTaskWindow(QDialog):
             if not self.task_dialog.isActiveWindow():
                 self.task_dialog.raise_() 
         else:
-            if not self.kanban_board:
-                self.kanban_board = TodoBoard()
-                self.kanban_board.popup_window = self
-            self.task_dialog = self.kanban_board.open_edit_task_dialog(self.item)
+            self.task_dialog = self.get_kanban_board().open_edit_task_dialog(self.item)
             self.task_dialog.finished.connect(self.check_doing_task) 
         super().mouseDoubleClickEvent(event)
     
+    def get_kanban_board(self):
+        if not self.kanban_board:
+            kanban_boards = [window.kanban_board for window in PopupTaskWindow.open_windows.values() if window.kanban_board]
+            self.kanban_board = kanban_boards[0] if kanban_boards else TodoBoard()
+        return self.kanban_board
+
     def check_doing_task(self):
         if self.item.get_status() != "DOING":
             self.close()
@@ -474,9 +489,7 @@ class PopupTaskWindow(QDialog):
         if event.button() == Qt.MouseButton.LeftButton:
             self.start_pos = event.globalPosition().toPoint()  
         if event.button() == Qt.MouseButton.RightButton:
-            if not self.kanban_board:
-                self.kanban_board = TodoBoard()
-                self.kanban_board.popup_window = self
+            self.get_kanban_board()
             if self.kanban_board.isHidden():
                 self.kanban_board.show()
             if self.kanban_board.isMinimized():
@@ -536,13 +549,11 @@ class PopupTaskWindow(QDialog):
         if self.task_dialog:
             self.task_dialog.close()
 
-        if self.kanban_board:
-            self.kanban_board.show()
-            self.kanban_board.raise_()
-            self.kanban_board.activateWindow()
-        else:
-            kanban_board = TodoBoard()
-            kanban_board.show()
+        PopupTaskWindow.open_windows.pop(self.task_id, None)
+        kanban_board = self.get_kanban_board()
+        kanban_board.show()
+        kanban_board.raise_()
+        kanban_board.activateWindow()
         return super().closeEvent(event)
 
 class SearchBox(QWidget):
@@ -1058,16 +1069,7 @@ class TodoColumn(QTreeWidget):
         super().focusOutEvent(event)
 
     def show_popup_item(self, item):
-        popup_task_window = PopupTaskWindow(item)
-        if self.kanban_board.popup_window:
-            if popup_task_window.task_id == self.kanban_board.popup_window.task_id:
-                self.kanban_board.popup_window.raise_()
-                return
-            else:
-                self.kanban_board.popup_window.close()
-        popup_task_window.show()
-        #popup_task_window.task_timer.start_timer()
-        self.kanban_board.poup_window = popup_task_window
+        PopupTaskWindow.open_popup(item)
 
     def mouseMoveEvent(self, event):
         if event.type() == QEvent.Type.MouseMove:
@@ -1304,7 +1306,6 @@ class TodoBoard(QWidget):
         self.unloaded_done_tasks = {}
         self.is_done_loaded = False
         self.action_history = ActionHistory(self)
-        self.popup_window = None
         self.window_title = "TODO App"
         self.columns_state_file = f"pkl_files/columns_state-TodoBoard.pkl"
         self.init_ui()
@@ -1847,9 +1848,10 @@ class TodoBoard(QWidget):
         for column in self.columns.values():
             column.clear_item_detail()
         
-        if self.popup_window:
-            if self.popup_window.kanban_board:
-                self.popup_window.kanban_board = None
+        if PopupTaskWindow.open_windows:
+            for popup_window in PopupTaskWindow.open_windows.values():
+                if popup_window.kanban_board is self:
+                    popup_window.kanban_board = None
         else:
             self.check_deadline_task()
         self.action_history.save()
@@ -2468,16 +2470,8 @@ class TodoDialog(QDialog):
         if not self.item:
             return
         self.move_to_doing_column()
-        popup_task_window = PopupTaskWindow(self.item)
-        if self.kanban_board.popup_window:
-            if popup_task_window.task_id == self.kanban_board.popup_window.task_id:
-                self.kanban_board.popup_window.raise_()
-                return
-            else:
-                self.kanban_board.popup_window.close()
-        popup_task_window.show()
-        #popup_task_window.task_timer.start_timer()
-        self.kanban_board.popup_window = popup_task_window
+        if not PopupTaskWindow.open_popup(self.item):
+            return
         self.kanban_board.close()
         self.close()
     
