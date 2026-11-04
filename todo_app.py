@@ -812,7 +812,11 @@ class TodoItem(QTreeWidgetItem):
                 delete_task2label_from_db(task2label_id)
 
     def delete_complete_label(self):
-        task2labels = get_task2label_by_taskid_from_db(self.id)
+        TodoItem.delete_complete_label_by_taskid(self.id)
+
+    @staticmethod
+    def delete_complete_label_by_taskid(task_id):
+        task2labels = get_task2label_by_taskid_from_db(task_id)
         for task2label_id, _, label_name, _, _ in task2labels:
             if label_name.startswith("Done:"):
                 delete_task2label_from_db(task2label_id)
@@ -1729,9 +1733,7 @@ class TodoBoard(QWidget):
             assert result, "データベースの更新でエラー"
             if result["type"] == "local":
                 self.on_update_task(task_id, {"name": task_name, "goal": task_goal, "detail": task_detail, "deadline": new_deadline, "task_type": task_type, "status_name": "TODO", "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
-            item = self.search_item(task_id)
-            if item:
-                item.delete_complete_label()
+            TodoItem.delete_complete_label_by_taskid(task_id)
             task = (task_id, task_name, task_goal, task_detail, new_deadline, task_type, "TODO", waiting_task, remind_date, remind_input)
         return task
 
