@@ -61,6 +61,10 @@ from PyQt6.QtCore import (
     QTime,
     QDateTime,
 )
+from PyQt6.QtNetwork import (
+    QLocalServer,
+    QLocalSocket,
+)
 from PyQt6.QtGui import(
     QColor,
     QIcon,
@@ -1762,9 +1766,9 @@ class TodoBoard(QWidget):
             is_disable = item.is_disable()
         self.id2item[task_id] = item
         item.update_color(TodoItem.calc_due_date(task_deadline))
-        item.setHidden(is_disable)
         item.setSizeHint(0, QSize(100, 50))
         self.columns[status_name].addTopLevelItem(item)
+        item.setHidden(is_disable)
         #self.insert_item_in_column(item)
         return item
 
@@ -3107,8 +3111,58 @@ class AllTaskDisplay(QDialog):
         else:
             super().keyPressEvent(event)
 
+class SingleInstanceApp:
+    server_name = f"todo-app-{os.environ.get('USERNAME', '')}"
+
+    def __init__(self):
+        self.server = None
+        self.todo_board = None
+
+    def notify_running_instance(self):
+        socket = QLocalSocket()
+        socket.connectToServer(self.server_name)
+        if not socket.waitForConnected(500):
+            return False
+        if sys.platform == "win32":
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)
+        socket.write(b"show")
+        socket.waitForBytesWritten(500)
+        socket.disconnectFromServer()
+        return True
+
+    def start(self):
+        QLocalServer.removeServer(self.server_name)
+        self.server = QLocalServer()
+        self.server.newConnection.connect(self.on_new_connection)
+        self.server.listen(self.server_name)
+        self.show_board()
+
+    def on_new_connection(self):
+        socket = self.server.nextPendingConnection()
+        socket.disconnected.connect(socket.deleteLater)
+        self.show_board()
+
+    def show_board(self):
+        kanban_boards = [self.todo_board] + [window.kanban_board for window in PopupTaskWindow.open_windows.values()]
+        visible_boards = [board for board in kanban_boards if board and board.isVisible()]
+        if visible_boards:
+            todo_board = visible_boards[0]
+        else:
+            self.todo_board = todo_board = TodoBoard()
+            for window in PopupTaskWindow.open_windows.values():
+                if not window.kanban_board:
+                    window.kanban_board = todo_board
+            todo_board.show()
+        if todo_board.isMinimized():
+            todo_board.showNormal()
+        todo_board.raise_()
+        todo_board.activateWindow()
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    todo_board = TodoBoard()
-    todo_board.show()
+    single_instance_app = SingleInstanceApp()
+    if single_instance_app.notify_running_instance():
+        sys.exit(0)
+    single_instance_app.start()
     sys.exit(app.exec())
