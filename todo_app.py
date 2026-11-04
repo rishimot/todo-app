@@ -330,6 +330,8 @@ class PopupTaskWindow(QDialog):
         popup_task_window.move(0, 40 * len(cls.open_windows))
         popup_task_window.show()
         cls.open_windows[task_id] = popup_task_window
+        if kanban_board:
+            kanban_board.refresh_item_visibility(task_id)
         return True
 
     def __init__(self, item):
@@ -552,6 +554,7 @@ class PopupTaskWindow(QDialog):
 
         PopupTaskWindow.open_windows.pop(self.task_id, None)
         kanban_board = self.get_kanban_board()
+        kanban_board.refresh_item_visibility(self.task_id)
         kanban_board.show()
         kanban_board.raise_()
         kanban_board.activateWindow()
@@ -736,6 +739,9 @@ class TodoItem(QTreeWidgetItem):
         self.timer.timeout.connect(self.show_detail)
         self.detail_label = None
         self.setData(0, Qt.ItemDataRole.UserRole, id) 
+
+    def setHidden(self, hide):
+        super().setHidden(hide or self.id in PopupTaskWindow.open_windows)
 
     def is_pinned(self):
         (_, _, is_pinned) = get_pin_by_taskid_from_db(self.id)
@@ -1411,6 +1417,16 @@ class TodoBoard(QWidget):
         self.sort_marked_items(["DONE"], flags)
         self.sort_pin_items(["DONE"], flags)
         self.search_boxes["DONE"].filter(self.columns["DONE"])
+
+    def refresh_item_visibility(self, task_id):
+        item = self.search_item(task_id)
+        if not item:
+            return
+        if item.parent():
+            item.setHidden(item.is_disable())
+        else:
+            column = item.treeWidget()
+            self.search_boxes[column.name].filter(column)
 
     def update_load_done_button(self):
         self.load_done_button.setText(f"読み込み ({len(self.unloaded_done_tasks)})")
