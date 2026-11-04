@@ -60,6 +60,8 @@ from PyQt6.QtCore import (
     QPoint,
     QTime,
     QDateTime,
+    QObject,
+    pyqtSignal,
 )
 from PyQt6.QtNetwork import (
     QLocalServer,
@@ -105,6 +107,24 @@ from PyQt6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
 )
+
+class MainThreadInvoker(QObject):
+    invoke = pyqtSignal(object)
+
+    def __init__(self):
+        super().__init__()
+        self.invoke.connect(lambda func: func())
+
+main_thread_invoker = None
+
+def run_in_main_thread(func):
+    # socketioのハンドラは受信スレッドで呼ばれるため、Qtの操作をメインスレッドに渡す
+    global main_thread_invoker
+    if main_thread_invoker is None:
+        main_thread_invoker = MainThreadInvoker()
+    def wrapper(*args):
+        main_thread_invoker.invoke.emit(lambda: func(*args))
+    return wrapper
 
 class DigitalTimerEditor(QLineEdit):
     def disable(self):
@@ -358,7 +378,7 @@ class PopupTaskWindow(QDialog):
     def connect_server(self):
         self.sio = socketio.Client()
         try:
-            self.sio.on('update_task', self.on_update_task)
+            self.sio.on('update_task', run_in_main_thread(self.on_update_task))
 
             self.sio.connect(f'{SERVER_URL}')
             print(f"Connection Success")
@@ -1610,12 +1630,12 @@ class TodoBoard(QWidget):
     def connect_server(self):
         self.sio = socketio.Client()
         try:
-            self.sio.on('post_task', self.on_post_task)
-            self.sio.on('update_task', self.on_update_task)
-            self.sio.on('delete_task', self.on_delete_task)
-            self.sio.on('post_subtask', self.on_post_subtask)
-            self.sio.on('update_subtask', self.on_update_subtask)
-            self.sio.on('delete_subtask', self.on_delete_subtask)
+            self.sio.on('post_task', run_in_main_thread(self.on_post_task))
+            self.sio.on('update_task', run_in_main_thread(self.on_update_task))
+            self.sio.on('delete_task', run_in_main_thread(self.on_delete_task))
+            self.sio.on('post_subtask', run_in_main_thread(self.on_post_subtask))
+            self.sio.on('update_subtask', run_in_main_thread(self.on_update_subtask))
+            self.sio.on('delete_subtask', run_in_main_thread(self.on_delete_subtask))
             self.sio.connect(f'{SERVER_URL}')
             print(f"Connection Success")
         except Exception as e:
@@ -1627,7 +1647,9 @@ class TodoBoard(QWidget):
         is_treed = subtask_data['is_treed']
         parent_item = self.search_item(parent_id)
         child_item = self.search_item(child_id)
-        if is_treed:
+        if not child_item:
+            return
+        if is_treed and parent_item:
             child_tree = child_item.treeWidget()
             if child_tree:
                 child_tree.takeTopLevelItem(child_tree.indexOfTopLevelItem(child_item))
@@ -1643,12 +1665,14 @@ class TodoBoard(QWidget):
         is_treed = subtask_data['is_treed']
         parent_item = self.search_item(parent_id)
         child_item = self.search_item(child_id)
+        if not child_item:
+            return
 
-        if is_treed:
+        if is_treed and parent_item:
             preparent_tree = child_item.parent()
             if preparent_tree:
                 preparent_tree.removeChild(child_item)
-            else:
+            elif child_item.treeWidget():
                 child_tree = child_item.treeWidget()
                 child_tree.takeTopLevelItem(child_tree.indexOfTopLevelItem(child_item))
             parent_item.addChild(child_item)
@@ -1665,7 +1689,8 @@ class TodoBoard(QWidget):
         parent_id = subtask_data['parent_id']
         child_id = subtask_data['child_id']
         child_item = self.search_item(child_id)
-        child_item.setIcon(0, QIcon())
+        if child_item:
+            child_item.setIcon(0, QIcon())
 
     def on_post_task(self, task_data):
         task = (task_data['taskId'], 
@@ -1776,7 +1801,11 @@ class TodoBoard(QWidget):
         _, task_name, _, _, _, _, status_name, _, _, _ = task
         item.setText(task_name)
         item.update_color()
-        item.treeWidget().takeTopLevelItem(item.treeWidget().indexOfTopLevelItem(item))
+        if item.parent():
+            return
+        column = item.treeWidget()
+        if column:
+            column.takeTopLevelItem(column.indexOfTopLevelItem(item))
         self.columns[status_name].addTopLevelItem(item)
         #self.insert_item_in_column(item)
 
@@ -2260,9 +2289,9 @@ class TodoDialog(QDialog):
     def connect_server(self):
         self.sio = socketio.Client()
         try:
-            self.sio.on('post_subtask', self.on_post_subtask)
-            self.sio.on('update_subtask', self.on_update_subtask)
-            self.sio.on('delete_subtask', self.on_delete_subtask)
+            self.sio.on('post_subtask', run_in_main_thread(self.on_post_subtask))
+            self.sio.on('update_subtask', run_in_main_thread(self.on_update_subtask))
+            self.sio.on('delete_subtask', run_in_main_thread(self.on_delete_subtask))
             self.sio.connect(f'{SERVER_URL}')
             print(f"Connection Success")
         except Exception as e:
@@ -2407,6 +2436,15 @@ class TodoDialog(QDialog):
         label_widget.deleteLater() 
         self.selected_label = None
         self.on_edit()
+
+    def save_new_labels(self, task_id):
+        for label_id in self.newlabels_id:
+            task2label_id = add_task2label_in_db(task_id=task_id, label_id=label_id)
+            for i in range(self.label_display_layout.count()):
+                label_widget = self.label_display_layout.itemAt(i).widget()
+                if label_widget and label_widget.property("label_id") == label_id and label_widget.property("task2label_id") is None:
+                    label_widget.setProperty("task2label_id", task2label_id)
+        self.newlabels_id = []
 
     def delete_existing_label(self, task2label_id):
         delete_task2label_from_db(task2label_id)
@@ -2594,8 +2632,7 @@ class TodoDialog(QDialog):
         if result["type"] == "local":
             self.kanban_board.on_post_task({"taskId": task_id, "name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
         self.task_id = task_id
-        for label_id in newlabels_id:
-            add_task2label_in_db(task_id=task_id, label_id=label_id)
+        self.save_new_labels(task_id)
 
         for child_id in self.child_task_id:
             result = add_subtask_to_db_by_api(self.task_id, child_id, is_treed=1)
@@ -2603,6 +2640,7 @@ class TodoDialog(QDialog):
             subtask_id = result["subtaskId"]
             if result["type"] == "local":
                 self.on_post_subtask(subtask_id, {"parent_id": self.task_id, "child_id": child_id, "is_treed": 1})
+        self.child_task_id = []
 
         parent_id = self.parent_task.property("parent_task_id")
         if parent_id:
@@ -2664,8 +2702,8 @@ class TodoDialog(QDialog):
         assert result, "データベースの更新でエラー"
         if result["type"] == "local":
             self.kanban_board.on_update_task(task_id, {"name": task_name, "goal": task_goal, "detail": task_detail, "deadline": task_deadline, "task_type": task_type, "status_name": status_name, "waiting_task": waiting_task, "remind_date": remind_date, "remind_input": remind_input})
-        for label_id in self.newlabels_id:
-            add_task2label_in_db(task_id=task_id, label_id=label_id)
+        newlabels_id = self.newlabels_id
+        self.save_new_labels(task_id)
 
         for child_id in self.child_task_id:
             result = add_subtask_to_db_by_api(self.task_id, child_id, is_treed=1)
@@ -2673,12 +2711,14 @@ class TodoDialog(QDialog):
             subtask_id = result["subtaskId"]
             if result["type"] == "local":
                 self.on_post_subtask(subtask_id, {"parent_id": self.task_id, "child_id": child_id, "is_treed": 1})
+        self.child_task_id = []
 
         parent_id = self.parent_task.property("parent_task_id")
         if parent_id:
             subtask_id = self.parent_task.property("subtask_id")
-            if subtask_id:
-                _, _, _, is_treed = get_subtask_from_db(subtask_id)
+            subtask = get_subtask_from_db(subtask_id) if subtask_id else None
+            if subtask:
+                _, _, _, is_treed = subtask
                 result = update_subtask_in_db_by_api(subtask_id, parent_id, task_id, is_treed=is_treed)
                 assert result, "データベースの更新でエラー"
                 if result["type"] == "local":
@@ -2699,7 +2739,7 @@ class TodoDialog(QDialog):
             'old_task_data': old_task_data, 
             'old_task_labels_id': old_task_labels_id,
             'new_task_data': new_task_data,
-            'new_task_newlabels_id': self.newlabels_id,
+            'new_task_newlabels_id': newlabels_id,
             'new_task2labels_id': new_task2labels_id,
         }) 
         self.start_new_editing()
