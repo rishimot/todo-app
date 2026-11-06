@@ -1459,15 +1459,21 @@ class TodoBoard(QWidget):
         if self.unloaded_done_tasks.pop(task_id, None):
             self.update_load_done_button()
         item = self.id2item.pop(task_id, None)
-        if item:
-            column = item.treeWidget()
-            if item.parent():
-                item.parent().removeChild(item)
-            else:
-                column.takeTopLevelItem(column.indexOfTopLevelItem(item))
+        if not item:
+            return None
+        column = item.treeWidget()
+        if item.parent():
+            item.parent().removeChild(item)
+        elif column:
+            column.takeTopLevelItem(column.indexOfTopLevelItem(item))
+        for child_item in item.takeChildren():
+            child_column = self.columns[child_item.get_status()]
+            child_column.addTopLevelItem(child_item)
+            child_item.setIcon(0, QIcon())
+            self.search_boxes[child_column.name].filter(child_column)
+        if column:
             self.search_boxes[column.name].count_items(column)
-            return column
-        return None
+        return column
 
     def sort_pin_items(self, column_names=None, flags=None):
         for column in [self.columns[name] for name in (column_names or self.columns)]:

@@ -731,7 +731,7 @@ def delete_subtask_from_db_by_api(subtask_id):
     try:
         response = requests.delete(f"{SERVER_URL}/api/subtask/{subtask_id}")
         if response.status_code == 200:
-            result = {"type": "server", "subtaskId": response["subtaskId"]}
+            result = {"type": "server", "subtaskId": response.json()["subtaskId"]}
         else:
             subtask_id = delete_subtask_from_db(subtask_id)
             result = {"type": "local", "subtaskId": subtask_id}
@@ -750,7 +750,7 @@ def delete_subtask_by_parentid_and_childid_from_db_by_api(parent_id, child_id):
         try:
             response = requests.delete(f"{SERVER_URL}/api/subtask/{subtask_id}", json=payload)
             if response.status_code == 200:
-                result = {"type": "server", "subtaskId": response["subtaskId"]}
+                result = {"type": "server", "subtaskId": response.json()["subtaskId"]}
             else:
                 subtask_id = delete_subtask_from_db(subtask_id)
                 result = {"type": "local", "subtaskId": subtask_id}
@@ -769,7 +769,7 @@ def delete_subtask_by_parentid_from_db_by_api(parent_id):
         try:
             response = requests.delete(f"{SERVER_URL}/api/subtask/{subtask_id}", json=payload)
             if response.status_code == 200:
-                result = {"type": "server", "subtaskId": response["subtaskId"]}
+                result = {"type": "server", "subtaskId": response.json()["subtaskId"]}
             else:
                 subtask_id = delete_subtask_from_db(subtask_id)
                 result = {"type": "local", "subtaskId": subtask_id}
@@ -824,12 +824,12 @@ def delete_time_from_db_by_api(time_id):
     try:
         response = requests.delete(f"{SERVER_URL}/api/time/{time_id}")
         if response.status_code == 200:
-            result = {"type": "server", "timeId": response["timeId"]}
+            result = {"type": "server", "timeId": response.json()["timeId"]}
         else:
-            time_id = delete_task_from_db(time_id)
+            delete_time_from_db(time_id)
             result = {"type": "local", "timeId": time_id}
     except:
-        time_id = delete_task_from_db(time_id)
+        delete_time_from_db(time_id)
         result = {"type": "local", "timeId": time_id}
     return result
 
