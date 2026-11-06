@@ -2392,6 +2392,11 @@ class TodoDialog(QDialog):
         else:
             label_color = generate_random_color()
             label_id = add_label_to_db(label_name, label_color)
+        for i in range(self.label_display_layout.count()):
+            label_widget = self.label_display_layout.itemAt(i).widget()
+            if label_widget and label_widget.property("label_id") == label_id:
+                self.label_input.clear()
+                return
 
         label_widget = QLabel(label_name)
         label_widget.setProperty("label_id", label_id) 
@@ -2429,7 +2434,8 @@ class TodoDialog(QDialog):
         label_id = label_widget.property("label_id")
         if label_id in self.newlabels_id:
             self.newlabels_id.remove(label_id)
-            delete_label_in_db(label_id)
+            if len(get_task2label_by_labelid_from_db(label_id)) == 0:
+                delete_label_in_db(label_id)
         else:
             task2label_id = label_widget.property("task2label_id")
             self.delete_existing_label(task2label_id)
