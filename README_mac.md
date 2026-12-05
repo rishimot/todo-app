@@ -1,0 +1,96 @@
+# todo-app（Mac での使い方）
+
+このブランチ（`mac-support`）は Windows 用に作られた todo-app を macOS で動かすための変更です。
+
+## 構成
+
+| ファイル | 役割 |
+| --- | --- |
+| `server.js` | API / 通知サーバー（Node.js）。launchd で常駐させる |
+| `todo_app.py` | カンバンボード |
+| `lancher-app.py` | ランチャー（⌘+Shift+Space でタスク入力画面を表示） |
+| `reminder_app.py` | リマインダー通知（メニューバーに常駐） |
+| `platform_compat.py` | Windows / Mac の違いを吸収する処理 |
+
+## 設定ファイル
+
+ルートの `config.json`（ソースから実行するとき）と `dist/config.json`（サーバー・ビルドしたアプリ）は同じ内容にしておく。
+
+```json
+{
+    "port": 3001,
+    "database_path": "/Users/ryo/develop/todo-app/dist/todo.db"
+}
+```
+
+- `database_path` に Windows 形式のパス（`C:\...`）が入っている場合は、警告を出して `./todo.db` を使う。
+- アプリ・サーバー・DB はすべて `port` と `database_path` が一致している必要がある。
+
+## 初回セットアップ
+
+```bash
+cd ~/develop/todo-app
+
+# Python
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
+# Node.js
+npm install
+
+# DB を新しく作るときだけ（テーブルとステータス TODO/DOING/WAITING/DONE を作成）
+python create_db.py
+```
+
+> `requirements.txt` の固定バージョンは古いため、新しい Python（3.13 以降など）ではインストールに失敗することがある。その場合はバージョン指定を外して入れる。
+
+## サーバーの常駐（launchd）
+
+ログイン時に自動起動し、落ちても自動で再起動する。
+
+```bash
+npm run install-service     # 登録して起動（登録済みなら入れ替え）
+npm run uninstall-service   # 停止して登録解除
+npm run restart-service     # server.js を変更したあとに再起動
+npm run service-status      # 状態を表示
+```
+
+- 中身は `./server_service_mac.sh {install|uninstall|restart|status}`。
+- 登録先: `~/Library/LaunchAgents/com.ryo.todo.server.plist`
+- ログ: `~/Library/Logs/todo-app/server.log`, `server-error.log`
+- 手動で一時的に起動するだけなら `./start-server.sh`（または `npm start`）。
+
+## アプリの起動（ソースから）
+
+```bash
+source .venv/bin/activate
+python todo_app.py        # カンバンボード
+python lancher-app.py     # ランチャー
+python reminder_app.py    # リマインダー
+```
+
+## アプリのビルド（.app）
+
+```bash
+./build_app_mac.sh
+```
+
+- `dist/` に `todo_app.app`, `lancher-app.app`, `reminder_app.app` ができる。
+- `.app` は自分が置かれたフォルダ（`dist/`）の `config.json`, `icon/`, `image/`, `pkl_files/` を参照するので、`.app` だけを別の場所に移さないこと。
+- `dist/config.json` が無ければ自動で作成する（既存のものは上書きしない）。
+
+## Windows との違い
+
+| 項目 | Windows | Mac |
+| --- | --- | --- |
+| ランチャーのホットキー | Ctrl+Space | ⌘+Shift+Space（Ctrl+Space は入力切替と衝突するため） |
+| Ctrl を使うショートカット | Ctrl | ⌘ |
+| Delete キーでの削除 | Delete | delete（Backspace）でも可 |
+| 詳細欄のリンクを開く | Ctrl+クリック、ダブルクリック | ⌘+クリック、ダブルクリック。`/...`, `~/...`, `file://...` も開ける |
+| サーバー常駐 | winser | launchd |
+| DB バックアップ | `db_backup.ps1` | `db_backup.sh` |
+
+## 注意
+
+- 社内向けのリンク（`\\ssfs-2md01\...`、`W:`〜`Z:` ドライブ、`C:\Users\S145053\...`、`onenote:`）は Mac では開けない。
