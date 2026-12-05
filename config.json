@@ -1,4 +1,4 @@
 {
-    "port": 8000,
-    "database_path": "C:\\Users\\S145053\\develop\\todo-app\\todo.db"
+    "port": 3001,
+    "database_path": "/Users/ryo/develop/todo-app/dist/todo.db"
 }

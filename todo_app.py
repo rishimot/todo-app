@@ -52,6 +52,7 @@ from utils import (
     delete_display_task_in_db,
     SERVER_URL,
 )
+from platform_compat import IS_WINDOWS, open_with_default_app, vscode_command, is_delete_key
 from PyQt6.QtCore import (
     Qt,
     QSize,
@@ -720,7 +721,7 @@ class SearchBox(QWidget):
         if event.key() == Qt.Key.Key_Escape:
             if self.hasFocus():
                 self.clearFocus()
-        if event.key() == Qt.Key.Key_Delete and event.modifiers() == Qt.KeyboardModifier.ControlModifier:
+        if is_delete_key(event) and event.modifiers() == Qt.KeyboardModifier.ControlModifier:
             self.setText("")
         super().keyPressEvent(event)
     
@@ -1014,7 +1015,7 @@ class TodoColumn(QTreeWidget):
         return 
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Delete:
+        if is_delete_key(event):
             selected_items = self.selectedItems()
             if selected_items:
                 self.delete_selected_item(selected_items)
@@ -1981,13 +1982,13 @@ class TaskDetail(QTextEdit):
             if re.match(r'^https?://[^\s]+', selected_text):
                 webbrowser.open(selected_text, new=1, autoraise=False)
             if re.match(r'^(file://)?\\\\ssfs-2md01\.jp\.sharp\\046-0002-ＳＥＰセンター共有\\.*', selected_text):
-                os.startfile(selected_text)
+                open_with_default_app(selected_text)
             if re.match(r'^file:///C:/Users/S145053/*', selected_text):
                 webbrowser.open(urllib.parse.unquote(selected_text))
             if re.match(r'^C:\\Users\\S145053\\.*', selected_text):
-                os.startfile(selected_text)
+                open_with_default_app(selected_text)
             if re.match(r'^(W|X|Y|Z):\\.*', selected_text):
-                os.startfile(selected_text)
+                open_with_default_app(selected_text)
             if re.match(r'^code (c1x|b91) /(\~|home|work00|work01)/s145053/.*', selected_text):
                 selected_texts = selected_text.split(" ")
                 app_server = selected_texts[1] 
@@ -1999,7 +2000,15 @@ class TaskDetail(QTextEdit):
                 self.open_remote_folder(remote_directory)
             """
             if re.match(r'^onenote:///C:\\Users\\S145053\\*', selected_text):
-                os.startfile(selected_text)
+                open_with_default_app(selected_text)
+            if not IS_WINDOWS:
+                # macOS / Linux: ローカルパス・file:// URL を既定のアプリで開く
+                local_path = selected_text.strip()
+                if re.match(r'^file://[^\s]+', local_path):
+                    local_path = urllib.parse.unquote(urllib.parse.urlparse(local_path).path)
+                local_path = os.path.expanduser(local_path)
+                if re.match(r'^/', local_path) and os.path.exists(local_path):
+                    open_with_default_app(local_path)
         except Exception as error:
             msg_box = QMessageBox(self)
             msg_box.setWindowTitle("Error")
@@ -2017,7 +2026,7 @@ class TaskDetail(QTextEdit):
 
     def open_vscode(self, app_server, app_path):
         command = [
-            "C:\\Users\\S145053\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe",
+            *vscode_command(),
             "--remote",
             f"ssh-remote+{app_server}",
             app_path,
@@ -2726,7 +2735,7 @@ class TodoDialog(QDialog):
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Return:
             return
-        elif event.key() == Qt.Key.Key_Delete:
+        elif is_delete_key(event):
             if self.selected_label:
                 self.remove_label() 
             selected_items = self.subtask_table.selectedItems()
@@ -2800,7 +2809,7 @@ class CalendarDialog(QDialog):
         self.close()
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Delete:
+        if is_delete_key(event):
             self.reset_deadline() 
         super().keyPressEvent(event)
 
@@ -3102,7 +3111,7 @@ class AllTaskDisplay(QDialog):
         self.accept() 
 
     def keyPressEvent(self, event: QMouseEvent):
-        if event.key() == Qt.Key.Key_Delete:
+        if is_delete_key(event):
             self.select_task(None)
         else:
             super().keyPressEvent(event)

@@ -4,22 +4,10 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QIcon, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QApplication
 from todo_app import TodoDialog
-from ctypes import wintypes
-import win32con
 from todo_app import TodoBoard
+from platform_compat import IS_WINDOWS, IS_MAC, activate_application
 
 HOTKEY_ID = 1  
-MOD_CTRL_ALT = win32con.MOD_CONTROL | win32con.MOD_ALT
-VK_SPACE = win32con.VK_SPACE
-MOD_CTRL = win32con.MOD_CONTROL
-
-class MSG(ctypes.Structure):
-    _fields_ = [("hwnd", wintypes.HWND),
-                ("message", wintypes.UINT),
-                ("wParam", wintypes.WPARAM),
-                ("lParam", wintypes.LPARAM),
-                ("time", wintypes.DWORD),
-                ("pt", wintypes.POINT)]
 
 class LancherTaskDialog(TodoDialog):
     def __init__(self):
@@ -33,6 +21,7 @@ class LancherTaskDialog(TodoDialog):
         if self.isHidden():
             self.start_new_editing()
             self.show()
+            activate_application()
             self.activateWindow()
             self.raise_()
             self.task_name.setFocus()
@@ -92,9 +81,21 @@ class LancherTaskDialog(TodoDialog):
         self.parent_task.setProperty("parent_task_id", None)
         self.parent_task.setProperty("subtask_id", None)
 
-def main():
-    app = QApplication(sys.argv)
-    lancher_app = LancherTaskDialog()
+def run_windows_hotkey_loop(lancher_app):
+    """Windows: Ctrl+Space をグローバルホットキーとして登録する"""
+    from ctypes import wintypes
+    import win32con
+
+    class MSG(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND),
+                    ("message", wintypes.UINT),
+                    ("wParam", wintypes.WPARAM),
+                    ("lParam", wintypes.LPARAM),
+                    ("time", wintypes.DWORD),
+                    ("pt", wintypes.POINT)]
+
+    MOD_CTRL = win32con.MOD_CONTROL
+    VK_SPACE = win32con.VK_SPACE
 
     if not ctypes.windll.user32.RegisterHotKey(None, HOTKEY_ID, MOD_CTRL, VK_SPACE):
         print("ホットキーの登録に失敗しました")
@@ -111,7 +112,102 @@ def main():
     finally:
         ctypes.windll.user32.UnregisterHotKey(None, HOTKEY_ID)
 
-    sys.exit(app.exec())
+
+class MacGlobalHotKey:
+    """macOS: Carbon の RegisterEventHotKey でグローバルホットキーを登録する。
+    アクセシビリティ権限は不要で、コールバックは Qt のイベントループ (メインスレッド) で呼ばれる。"""
+
+    # Carbon の修飾キー
+    CMD_KEY = 1 << 8
+    SHIFT_KEY = 1 << 9
+    OPTION_KEY = 1 << 11
+    CONTROL_KEY = 1 << 12
+    # 仮想キーコード
+    KVK_SPACE = 0x31
+
+    class EventTypeSpec(ctypes.Structure):
+        _fields_ = [("eventClass", ctypes.c_uint32), ("eventKind", ctypes.c_uint32)]
+
+    class EventHotKeyID(ctypes.Structure):
+        _fields_ = [("signature", ctypes.c_uint32), ("id", ctypes.c_uint32)]
+
+    @staticmethod
+    def _fourcc(code):
+        return int.from_bytes(code.encode("ascii"), "big")
+
+    def __init__(self, modifiers, keycode, callback):
+        carbon = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/Carbon.framework/Carbon")
+        self._carbon = carbon
+        handler_type = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+
+        def _handler(next_handler, event, user_data):
+            try:
+                callback()
+            except Exception as error:
+                print(f"ホットキー処理でエラー: {error}")
+            return 0
+
+        # GC で解放されないよう参照を保持する
+        self._handler = handler_type(_handler)
+
+        carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
+        carbon.InstallEventHandler.argtypes = [
+            ctypes.c_void_p, handler_type, ctypes.c_uint32,
+            ctypes.POINTER(self.EventTypeSpec), ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p),
+        ]
+        carbon.InstallEventHandler.restype = ctypes.c_int32
+        carbon.RegisterEventHotKey.argtypes = [
+            ctypes.c_uint32, ctypes.c_uint32, self.EventHotKeyID,
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p),
+        ]
+        carbon.RegisterEventHotKey.restype = ctypes.c_int32
+        carbon.UnregisterEventHotKey.argtypes = [ctypes.c_void_p]
+
+        target = carbon.GetApplicationEventTarget()
+        event_type = self.EventTypeSpec(self._fourcc("keyb"), 5)  # kEventClassKeyboard, kEventHotKeyPressed
+        self._handler_ref = ctypes.c_void_p()
+        status = carbon.InstallEventHandler(target, self._handler, 1, ctypes.byref(event_type), None, ctypes.byref(self._handler_ref))
+        if status != 0:
+            raise RuntimeError(f"InstallEventHandler failed: {status}")
+
+        self._hotkey_ref = ctypes.c_void_p()
+        hotkey_id = self.EventHotKeyID(self._fourcc("todo"), HOTKEY_ID)
+        status = carbon.RegisterEventHotKey(keycode, modifiers, hotkey_id, target, 0, ctypes.byref(self._hotkey_ref))
+        if status != 0:
+            raise RuntimeError(f"RegisterEventHotKey failed: {status}")
+
+    def unregister(self):
+        if self._hotkey_ref:
+            self._carbon.UnregisterEventHotKey(self._hotkey_ref)
+            self._hotkey_ref = ctypes.c_void_p()
+
+
+def main():
+    app = QApplication(sys.argv)
+    lancher_app = LancherTaskDialog()
+
+    if IS_WINDOWS:
+        run_windows_hotkey_loop(lancher_app)
+        sys.exit(app.exec())
+
+    if IS_MAC:
+        # Mac では Ctrl+Space が入力ソース切り替えと衝突するため Cmd+Shift+Space を使う
+        app.setQuitOnLastWindowClosed(False)
+        try:
+            hotkey = MacGlobalHotKey(
+                MacGlobalHotKey.CMD_KEY | MacGlobalHotKey.SHIFT_KEY,
+                MacGlobalHotKey.KVK_SPACE,
+                lancher_app.toggle_window,
+            )
+        except Exception as error:
+            print(f"ホットキーの登録に失敗しました: {error}")
+            sys.exit(-1)
+        app.aboutToQuit.connect(hotkey.unregister)
+        print("ランチャー起動: Cmd+Shift+Space で表示/非表示")
+        sys.exit(app.exec())
+
+    print("このOSではグローバルホットキーに対応していません")
+    sys.exit(-1)
 
 if __name__ == '__main__':
     main()

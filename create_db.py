@@ -99,12 +99,8 @@ def create_db(database_path):
     conn.close()
 
 if __name__ == '__main__':
-    from utils import add_status_to_db
-    import json
-    with open('./config.json', 'r') as config_file:
-        config = json.load(config_file)
-    port = config.get('port', 8000)
-    database_path = config.get('database_path', "./todo.db")
+    # utils の import 時に config.json の読み込みと OS に合わせたパス解決が行われる
+    from utils import add_status_to_db, database_path
     create_db(database_path)
     add_status_to_db(("TODO",))
     add_status_to_db(("DOING",))

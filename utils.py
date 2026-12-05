@@ -5,11 +5,14 @@ import datetime
 import json
 from create_db import create_db
 import jpholiday
+from platform_compat import chdir_to_base_dir, resolve_database_path
 
-with open('./config.json', 'r') as config_file:
+chdir_to_base_dir()
+
+with open('./config.json', 'r', encoding='utf-8') as config_file:
     config = json.load(config_file)
 port = config.get('port', 8000)
-database_path = config.get('database_path', "./todo.db")
+database_path = resolve_database_path(config.get('database_path', "./todo.db"))
 SERVER_URL = f'http://localhost:{port}/'
 
 create_db(database_path)
