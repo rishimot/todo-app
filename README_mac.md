@@ -80,6 +80,22 @@ python reminder_app.py    # リマインダー
 - `.app` は自分が置かれたフォルダ（`dist/`）の `config.json`, `icon/`, `image/`, `pkl_files/` を参照するので、`.app` だけを別の場所に移さないこと。
 - `dist/config.json` が無ければ自動で作成する（既存のものは上書きしない）。
 
+## ランチャーの自動起動（launchd）
+
+ログイン時に `dist/lancher-app.app` を起動する。異常終了したときは自動で再起動する（30 秒間隔）。
+
+```bash
+./build_app_mac.sh                     # 先に dist/lancher-app.app を作っておく
+./launcher_service_mac.sh install      # 登録して起動（登録済みなら入れ替え）
+./launcher_service_mac.sh uninstall    # 停止して登録解除
+./launcher_service_mac.sh restart      # ビルドし直したあとに再起動
+./launcher_service_mac.sh status       # 状態を表示
+```
+
+- 登録先: `~/Library/LaunchAgents/com.ryo.todo.launcher.plist`
+- ログ: `~/Library/Logs/todo-app/launcher.log`, `launcher-error.log`
+- 二重起動はしない（すでに起動していれば、後から起動したほうはすぐ終了する）。
+
 ## Windows との違い
 
 | 項目 | Windows | Mac |

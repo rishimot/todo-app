@@ -1,6 +1,6 @@
 import sys
 import ctypes
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QLockFile, QDir
 from PyQt6.QtGui import QIcon, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QApplication
 from todo_app import TodoDialog
@@ -184,6 +184,15 @@ class MacGlobalHotKey:
 
 def main():
     app = QApplication(sys.argv)
+
+    if IS_MAC:
+        # 二重起動を防ぐ (2つ動くとホットキーで2つのウィンドウが開いてしまう)
+        lock = QLockFile(QDir.tempPath() + "/todo-lancher-app.lock")
+        lock.setStaleLockTime(0)
+        if not lock.tryLock(100):
+            print("ランチャーは既に起動しています")
+            sys.exit(0)
+
     lancher_app = LancherTaskDialog()
 
     if IS_WINDOWS:
