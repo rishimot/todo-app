@@ -52,7 +52,7 @@ from utils import (
     delete_display_task_in_db,
     SERVER_URL,
 )
-from platform_compat import IS_WINDOWS, open_with_default_app, vscode_command, is_delete_key
+from platform_compat import IS_WINDOWS, open_with_default_app, vscode_command, is_delete_key, use_light_appearance
 from PyQt6.QtCore import (
     Qt,
     QSize,
@@ -886,7 +886,7 @@ class TodoItem(QTreeWidgetItem):
         elif weekdays_diff <= 3:
             color = QColor(255, 150, 0)
         else:
-            color = QColor(0, 0, 255)
+            color = QColor(0, 0, 0)
         return color
 
     def get_label(self):
@@ -3118,6 +3118,7 @@ class AllTaskDisplay(QDialog):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    use_light_appearance(app)
     todo_board = TodoBoard()
     todo_board.show()
     sys.exit(app.exec())

@@ -101,3 +101,16 @@ def is_delete_key(event):
     if event.key() == Qt.Key.Key_Delete:
         return True
     return IS_MAC and event.key() == Qt.Key.Key_Backspace
+
+
+def use_light_appearance(app):
+    """macOS がダークモードでも、Windows と同じライト表示 (白背景・黒文字) にする。
+    文字色が白背景を前提に決められているため。"""
+    if not IS_MAC:
+        return
+    try:
+        from PyQt6.QtCore import Qt
+        app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    except AttributeError:
+        # Qt 6.8 より前は setColorScheme が無い
+        pass

@@ -4,6 +4,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import QSharedMemory
 import socketio
 from utils import SERVER_URL
+from platform_compat import use_light_appearance
 
 class SingleInstanceApp:
     def __init__(self):
@@ -16,6 +17,7 @@ class ReminderApp(SingleInstanceApp):
     def __init__(self):
         super().__init__()
         self.app = QApplication(sys.argv)
+        use_light_appearance(self.app)
         self.tray_icon = QSystemTrayIcon(QIcon("image/reminder-aikon.png"), self.app)
         self.tray_icon.show()
         self.connect_server()

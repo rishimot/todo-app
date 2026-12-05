@@ -5,7 +5,7 @@ from PyQt6.QtGui import QIcon, QShortcut, QKeySequence
 from PyQt6.QtWidgets import QApplication
 from todo_app import TodoDialog
 from todo_app import TodoBoard
-from platform_compat import IS_WINDOWS, IS_MAC, activate_application
+from platform_compat import IS_WINDOWS, IS_MAC, activate_application, use_light_appearance
 
 HOTKEY_ID = 1  
 
@@ -184,6 +184,7 @@ class MacGlobalHotKey:
 
 def main():
     app = QApplication(sys.argv)
+    use_light_appearance(app)
 
     if IS_MAC:
         # 二重起動を防ぐ (2つ動くとホットキーで2つのウィンドウが開いてしまう)
