@@ -880,7 +880,8 @@ class TodoItem(QTreeWidgetItem):
         if weekdays_diff is None:
             weekdays_diff = self.get_due_date()
         if weekdays_diff <= 0:
-            color = QColor(0, 0, 0)
+            # 締め切りが今日または過ぎている: 紫 (太字は update_color で設定)
+            color = QColor(160, 0, 200)
         elif weekdays_diff <= 1:
             color = QColor(255, 0, 0)
         elif weekdays_diff <= 3:
@@ -907,7 +908,12 @@ class TodoItem(QTreeWidgetItem):
         return priority
 
     def update_color(self, weekdays_diff=None):
+        if weekdays_diff is None:
+            weekdays_diff = self.get_due_date()
         self.setForeground(0, self.get_color(weekdays_diff))
+        font = self.font(0)
+        font.setBold(weekdays_diff <= 0)
+        self.setFont(0, font)
 
     def update_mark_data(self, mark_data):
         (_, _, is_marked) = mark_data
