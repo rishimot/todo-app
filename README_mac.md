@@ -2,6 +2,21 @@
 
 このブランチ（`mac-support`）は Windows 用に作られた todo-app を macOS で動かすための変更です。
 
+## よく使う操作
+
+| やりたいこと | コマンド |
+| --- | --- |
+| サーバー・ランチャーの状態を見る | `npm run service-status` / `./launcher_service_mac.sh status` |
+| カンバンボードを開く | `open dist/todo_app.app` |
+| ランチャーを表示/非表示 | ⌘+Shift+Space |
+| `server.js` を変更した | `npm run restart-service` |
+| Python のコードを変更した | `./build_app_mac.sh` → `./launcher_service_mac.sh restart` |
+| 自動起動をやめる | `npm run uninstall-service` / `./launcher_service_mac.sh uninstall` |
+| ログを見る | `~/Library/Logs/todo-app/` |
+| DB をバックアップ | `./db_backup.sh` |
+
+ログイン時には **サーバー** と **ランチャー** が自動で起動する（設定済み）。
+
 ## 構成
 
 | ファイル | 役割 |
@@ -11,6 +26,11 @@
 | `lancher-app.py` | ランチャー（⌘+Shift+Space でタスク入力画面を表示） |
 | `reminder_app.py` | リマインダー通知（メニューバーに常駐） |
 | `platform_compat.py` | Windows / Mac の違いを吸収する処理 |
+| `server_service_mac.sh` | サーバーの自動起動（launchd）の登録・解除 |
+| `launcher_service_mac.sh` | ランチャーの自動起動（launchd）の登録・解除 |
+| `start-server.sh` | サーバーを起動する（launchd からも呼ばれる） |
+| `build_app_mac.sh` | `.app` をビルドする |
+| `db_backup.sh` | DB をリモートにバックアップする |
 
 ## 設定ファイル
 
