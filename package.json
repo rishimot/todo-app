@@ -5,9 +5,11 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js --config_path=/Users/ryo/develop/todo-app/dist/config.json",
-    "install-service": "winser -i -a",
-    "uninstall-service": "winser -r -x",
-    "build": "electron-builder"
+    "install-service": "./server_service_mac.sh install",
+    "uninstall-service": "./server_service_mac.sh uninstall",
+    "build": "electron-builder",
+    "restart-service": "./server_service_mac.sh restart",
+    "service-status": "./server_service_mac.sh status"
   },
   "author": "",
   "license": "ISC",
