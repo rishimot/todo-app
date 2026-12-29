@@ -2016,11 +2016,6 @@ class TaskDetail(QTextEdit):
                 app_server = selected_texts[1] 
                 app_path = selected_texts[2]
                 self.open_vscode(app_server, app_path)
-            """
-            if re.match(r'^cd /(home|work00|work01)/s145053/.*', selected_text):
-                remote_directory = selected_text.split(" ")[1]
-                self.open_remote_folder(remote_directory)
-            """
             if re.match(r'^onenote:///C:\\Users\\S145053\\*', selected_text):
                 os.startfile(selected_text)
         except Exception as error:
