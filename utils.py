@@ -1,3 +1,4 @@
+import os
 import sqlite3
 import random
 import requests
@@ -11,6 +12,13 @@ with open('./config.json', 'r') as config_file:
 port = config.get('port', 8000)
 database_path = config.get('database_path', "./todo.db")
 SERVER_URL = f'http://localhost:{port}/'
+
+# HTTP_PROXYが設定されていると、ローカルのサーバー宛ての通信までプロキシに送られるため除外する
+no_proxy_hosts = [host for host in os.environ.get('NO_PROXY', '').split(',') if host]
+for host in ['localhost', '127.0.0.1']:
+    if host not in no_proxy_hosts:
+        no_proxy_hosts.append(host)
+os.environ['NO_PROXY'] = ','.join(no_proxy_hosts)
 
 create_db(database_path)
 
@@ -571,6 +579,9 @@ def add_task_to_db_by_api(task_data):
         if response.status_code == 200:
             response_data = response.json()
             result = {"type": "server", "taskId": response_data["taskId"]}
+        else:
+            task_id = add_task_to_db(task_data)
+            result = {"type": "local", "taskId": task_id}
     except:
         task_id = add_task_to_db(task_data)
         result = {"type": "local", "taskId": task_id}
@@ -615,6 +626,9 @@ def update_task_in_db_by_api(task_data):
         if response.status_code == 200:
             response_data = response.json()
             result = {"type": "server", "taskId": response_data["taskId"]}
+        else:
+            task_id = update_task_in_db(task_data)
+            result = {"type": "local", "taskId": task_id}
     except:
         task_id = update_task_in_db(task_data)
         result = {"type": "local", "taskId": task_id}
@@ -814,6 +828,9 @@ def update_time_in_db_by_api(time_data):
         if response.status_code == 200:
             response_data = response.json()
             result = {"type": "server", "timeId": response_data["timeId"]}
+        else:
+            time_id = update_time_in_db(time_data)
+            result = {"type": "local", "timeId": time_id}
     except:
         time_id = update_time_in_db(time_data)
         result = {"type": "local", "timeId": time_id}
